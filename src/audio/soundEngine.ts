@@ -8,7 +8,10 @@ export interface AudioSettings {
 export type CommentaryPriority = 'low' | 'medium' | 'high' | 'critical';
 export type CrowdCheerLevel = 'medium' | 'high' | 'victory';
 
-export const BGM_AUDIO_URL = '/assets/aistudio/The_Final_Spin_5d743f6f.mp3';
+export const BGM_AUDIO_URL =
+  (typeof window !== 'undefined' &&
+    (window as unknown as { __BGM_DATA_URL__?: string }).__BGM_DATA_URL__) ||
+  '/assets/aistudio/The_Final_Spin_5d743f6f.mp3';
 
 function pickKoreanMaleVoice(voices: SpeechSynthesisVoice[]): {
   voice: SpeechSynthesisVoice | null;

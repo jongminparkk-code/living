@@ -1,4 +1,4 @@
-import { Flag, Settings, Volume2, VolumeX } from 'lucide-react';
+import { Download, Flag, Settings, Volume2, VolumeX } from 'lucide-react';
 import type { AudioSettings } from '../audio/soundEngine';
 
 interface TitleOverlayProps {
@@ -16,6 +16,10 @@ export function TitleOverlay({
   onOpenSettings,
   onToggleMuteAll,
 }: TitleOverlayProps) {
+  const isStandaloneHtml =
+    typeof window !== 'undefined' &&
+    Boolean((window as unknown as { __STANDALONE_HTML__?: boolean }).__STANDALONE_HTML__);
+
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between p-6 md:p-10">
       {/* Top minimal controls */}
@@ -94,6 +98,17 @@ export function TitleOverlay({
             >
               명단 수정
             </button>
+
+            {!isStandaloneHtml && (
+              <a
+                href="/sebiang-marathon.html"
+                download="세비앙배_행운의_마라톤.html"
+                className="px-4 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 font-semibold text-sm border border-sky-400/25 transition-colors flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                <span>HTML 저장</span>
+              </a>
+            )}
           </div>
         </div>
       </div>
