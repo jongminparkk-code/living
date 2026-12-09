@@ -1,0 +1,8 @@
+{
+  "name": "3D 실시간 마라톤 챔피언십",
+  "description": "50명의 주자가 70초 동안 치열하게 엎치락뒤치락하며 달리는 고퀄리티 3D 실시간 마라톤 순위 결정 웹 게임",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
