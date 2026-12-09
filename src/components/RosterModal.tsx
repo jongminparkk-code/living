@@ -96,7 +96,7 @@ export function RosterModal({ isOpen, currentNames, onClose, onApply }: RosterMo
             className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>기본 50명 복원</span>
+            <span>기본 49명 복원</span>
           </button>
 
           <div className="flex items-center gap-2">

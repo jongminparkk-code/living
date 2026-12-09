@@ -23,7 +23,8 @@ const GENERAL_TEMPLATES = [
     `${leader} 선수가 선두를 지키는 가운데, ${second} 선수가 바짝 추격하고 있습니다!`,
   (leader: string, second: string) =>
     `숨 막히는 레이스! ${leader} 선수와 ${second} 선수의 간격이 아주 좁습니다!`,
-  (leader: string) => `50명의 주자가 엎치락뒤치락! 현재 선두는 ${leader} 선수입니다!`,
+  (leader: string, _second: string, count: number) =>
+    `${count}명의 주자가 엎치락뒤치락! 현재 선두는 ${leader} 선수입니다!`,
 ];
 
 export function buildEventCommentary(
@@ -76,7 +77,11 @@ export function buildEventCommentary(
   }
 }
 
-export function buildPeriodicCommentary(leaderName: string, secondName: string): string {
+export function buildPeriodicCommentary(
+  leaderName: string,
+  secondName: string,
+  runnerCount = 49,
+): string {
   const fn = GENERAL_TEMPLATES[Math.floor(Math.random() * GENERAL_TEMPLATES.length)];
-  return fn(leaderName, secondName);
+  return fn(leaderName, secondName, runnerCount);
 }

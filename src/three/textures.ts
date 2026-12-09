@@ -383,10 +383,10 @@ export function drawPodiumBackdropCanvas(
   ctx.fillRect(0, 84, w, 6);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '900 44px "Chakra Petch", sans-serif';
+  ctx.font = '900 44px "Noto Sans KR", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('OFFICIAL MARATHON PODIUM', w / 2, 44);
+  ctx.fillText('세비앙배 행운의 마라톤', w / 2, 44);
 
   if (winners.length === 0) {
     ctx.fillStyle = '#94a3b8';

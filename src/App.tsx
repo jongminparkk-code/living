@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { soundEngine, type AudioSettings } from './audio/soundEngine';
 import { BroadcastHud } from './components/BroadcastHud';
+import { CountdownOverlay, type CountdownValue } from './components/CountdownOverlay';
 import { ResultsOverlay } from './components/ResultsOverlay';
 import { RosterModal } from './components/RosterModal';
 import { TitleOverlay } from './components/TitleOverlay';
@@ -9,7 +10,7 @@ import { DEFAULT_RUNNER_NAMES } from './game/constants';
 import { createRaceState, type RaceEvent, type RaceSimulation } from './game/raceEngine';
 import { MarathonStage, type GamePhase, type HudSnapshot } from './three/stadiumScene';
 
-const ROSTER_STORAGE_KEY = 'marathon3d_roster_v1';
+const ROSTER_STORAGE_KEY = 'marathon3d_roster_v2';
 
 function loadInitialRoster(): string[] {
   try {
@@ -37,6 +38,7 @@ export default function App() {
   const [pinnedRunnerId, setPinnedRunnerId] = useState<number | null>(null);
   const [hoveredRunnerId, setHoveredRunnerId] = useState<number | null>(null);
   const [webglLost, setWebglLost] = useState(false);
+  const [countdownStep, setCountdownStep] = useState<CountdownValue | null>(null);
 
   const [audioSettings, setAudioSettings] = useState<AudioSettings>({
     bgmEnabled: true,
@@ -47,7 +49,7 @@ export default function App() {
 
   const [commentary, setCommentary] = useState<CommentaryMessage>({
     id: 0,
-    text: '50명의 주자가 출발선에서 신호를 기다리고 있습니다!',
+    text: `${runnerNames.length}명의 주자가 출발선에서 신호를 기다리고 있습니다!`,
     tone: 'neutral',
   });
 
@@ -68,8 +70,18 @@ export default function App() {
 
   const commentaryIdRef = useRef(1);
   const lastPeriodicCommRef = useRef(0);
+  const countdownTimersRef = useRef<number[]>([]);
   const phaseRef = useRef<GamePhase>(phase);
   phaseRef.current = phase;
+  const runnerCountRef = useRef(runnerNames.length);
+  runnerCountRef.current = runnerNames.length;
+
+  const clearCountdownTimers = useCallback(() => {
+    for (const id of countdownTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    countdownTimersRef.current = [];
+  }, []);
 
   const pushCommentary = useCallback(
     (
@@ -79,7 +91,7 @@ export default function App() {
     ) => {
       commentaryIdRef.current += 1;
       setCommentary({ id: commentaryIdRef.current, text, tone });
-      soundEngine.speakCommentary(text, priority);
+      soundEngine.speakCommentary(text, priority, tone);
     },
     [],
   );
@@ -92,16 +104,12 @@ export default function App() {
           pushCommentary(built.text, built.tone, built.priority);
         }
 
-        if (ev.type === 'lead_change') {
-          soundEngine.playLeadChangeChime();
-        } else if (ev.type === 'big_surge') {
-          soundEngine.triggerCrowdCheer('medium');
-        } else if (ev.type === 'final_spurt') {
-          soundEngine.playFinalSpurtAlert();
+        if (ev.type === 'final_spurt') {
           soundEngine.setFinalSpurtTempo(true);
         } else if (ev.type === 'first_finish') {
           soundEngine.playFirstFinishFanfare();
         } else if (ev.type === 'all_finish') {
+          soundEngine.stopBgm();
           soundEngine.setFinalSpurtTempo(false);
           soundEngine.playPodiumOvation();
           setPhase('gameover');
@@ -128,7 +136,11 @@ export default function App() {
           !snapshot.firstFinished
         ) {
           lastPeriodicCommRef.current = now;
-          const line = buildPeriodicCommentary(snapshot.top10[0].name, snapshot.top10[1].name);
+          const line = buildPeriodicCommentary(
+            snapshot.top10[0].name,
+            snapshot.top10[1].name,
+            runnerCountRef.current,
+          );
           pushCommentary(line, 'neutral', 'low');
         }
       }
@@ -136,29 +148,30 @@ export default function App() {
     [pushCommentary],
   );
 
-  const startRaceAction = useCallback(() => {
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
-    setPinnedRunnerId(null);
-    setHoveredRunnerId(null);
-    setSpeedMultiplier(1);
-    setPhase('playing');
-    lastPeriodicCommRef.current = performance.now();
+  const launchRaceImmediately = useCallback(
+    (count: number) => {
+      setPinnedRunnerId(null);
+      setHoveredRunnerId(null);
+      setSpeedMultiplier(1);
+      setPhase('playing');
+      lastPeriodicCommRef.current = performance.now();
 
-    soundEngine.stopVoicePreview();
-    soundEngine.setFinalSpurtTempo(false);
-    soundEngine.startBgm();
-    soundEngine.playGunshot();
+      soundEngine.setFinalSpurtTempo(false);
+      soundEngine.startBgm();
+      soundEngine.playGunshot();
 
-    const startLine = `탕! ${runnerNames.length}명의 주자가 힘차게 출발합니다!`;
-    pushCommentary(startLine, 'exciting', 'critical');
+      const startLine = `탕! ${count}명의 주자가 힘차게 출발합니다!`;
+      pushCommentary(startLine, 'exciting', 'critical');
 
-    stageRef.current?.startRace();
-  }, [pushCommentary, runnerNames.length]);
+      stageRef.current?.startRace();
+    },
+    [pushCommentary],
+  );
 
   const restartToFreshRace = useCallback(
     (autoPlay: boolean, customNames: string[] = runnerNames) => {
+      clearCountdownTimers();
+      setCountdownStep(null);
       const freshSim = createRaceState(customNames);
       setPinnedRunnerId(null);
       setHoveredRunnerId(null);
@@ -182,7 +195,54 @@ export default function App() {
         });
       }
     },
-    [pushCommentary, runnerNames],
+    [clearCountdownTimers, pushCommentary, runnerNames],
+  );
+
+  const startCountdownAction = useCallback(
+    (resetFirst = false) => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+      clearCountdownTimers();
+
+      if (resetFirst) {
+        const freshSim = createRaceState(runnerNames);
+        stageRef.current?.resetRace(freshSim, false);
+      }
+
+      setPinnedRunnerId(null);
+      setHoveredRunnerId(null);
+      setSpeedMultiplier(1);
+      soundEngine.stopAll();
+      soundEngine.unlockAudioAndSpeech();
+      soundEngine.setFinalSpurtTempo(false);
+      setPhase('countdown');
+      setCountdownStep('3');
+      stageRef.current?.enterCountdown();
+      soundEngine.playCountdownBeep();
+
+      const t2 = window.setTimeout(() => {
+        setCountdownStep('2');
+        soundEngine.playCountdownBeep();
+      }, 800);
+
+      const t1 = window.setTimeout(() => {
+        setCountdownStep('1');
+        soundEngine.playCountdownBeep();
+      }, 1600);
+
+      const tStart = window.setTimeout(() => {
+        setCountdownStep('Start!');
+        launchRaceImmediately(runnerNames.length);
+      }, 2400);
+
+      const tClear = window.setTimeout(() => {
+        setCountdownStep(null);
+      }, 3200);
+
+      countdownTimersRef.current = [t2, t1, tStart, tClear];
+    },
+    [clearCountdownTimers, launchRaceImmediately, runnerNames],
   );
 
   // Sync body[data-state] for automated verification and accessibility
@@ -208,6 +268,7 @@ export default function App() {
     stageRef.current = stage;
 
     if (fastFinish) {
+      soundEngine.stopBgm();
       stage.fastForwardToPodium();
       setPhase('gameover');
     } else if (autoStart) {
@@ -217,6 +278,7 @@ export default function App() {
     }
 
     return () => {
+      clearCountdownTimers();
       soundEngine.stopAll();
       stage.dispose();
       stageRef.current = null;
@@ -225,18 +287,18 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keyboard shortcuts (Enter / Space starts from Title)
+  // Keyboard shortcuts (Enter / Space starts countdown from Title)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (isSettingsOpen) return;
       if (phase === 'title' && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
-        startRaceAction();
+        startCountdownAction(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSettingsOpen, phase, startRaceAction]);
+  }, [isSettingsOpen, phase, startCountdownAction]);
 
   // Sync camera focus target whenever hover or pin changes
   useEffect(() => {
@@ -296,11 +358,13 @@ export default function App() {
         <TitleOverlay
           runnerCount={runnerNames.length}
           audio={audioSettings}
-          onStart={startRaceAction}
+          onStart={() => startCountdownAction(false)}
           onOpenSettings={() => setIsSettingsOpen(true)}
           onToggleMuteAll={() => handleToggleAudioKey('masterMuted')}
         />
       )}
+
+      {countdownStep !== null && <CountdownOverlay value={countdownStep} />}
 
       {phase === 'playing' && (
         <BroadcastHud
@@ -322,7 +386,7 @@ export default function App() {
       {phase === 'gameover' && (
         <ResultsOverlay
           runners={hud.allRunners}
-          onPlayAgain={() => restartToFreshRace(true)}
+          onPlayAgain={() => startCountdownAction(true)}
           onOpenSettings={() => setIsSettingsOpen(true)}
         />
       )}

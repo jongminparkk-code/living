@@ -146,7 +146,10 @@ export function createRaceState(
       finishTime: null,
       paletteIndex: idx % UNIFORM_PALETTES.length,
       hairStyle: Math.floor(rng() * 5),
-      hairColor: HAIR_COLORS[Math.floor(rng() * HAIR_COLORS.length)],
+      hairColor:
+        name.trim() === '류인식'
+          ? '#2563eb'
+          : HAIR_COLORS[Math.floor(rng() * HAIR_COLORS.length)],
       skinTone: SKIN_TONES[Math.floor(rng() * SKIN_TONES.length)],
     };
   });

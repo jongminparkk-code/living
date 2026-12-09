@@ -21,7 +21,7 @@ import {
   type PodiumWinnerSummary,
 } from './textures';
 
-export type GamePhase = 'title' | 'playing' | 'gameover';
+export type GamePhase = 'title' | 'countdown' | 'playing' | 'gameover';
 
 export interface HudSnapshot {
   elapsedTime: number;
@@ -96,6 +96,18 @@ export class MarathonStage {
   private spectatorMesh: THREE.InstancedMesh | null = null;
   private spectatorSpecs: { x: number; y: number; z: number; baseScaleY: number; phase: number }[] = [];
   private cheerBoostTimer = 0;
+
+  // Large cheering crowd surrounding the victory podium (left, right, rear, front flanks)
+  private podiumCrowdBodyMesh: THREE.InstancedMesh | null = null;
+  private podiumCrowdHeadMesh: THREE.InstancedMesh | null = null;
+  private podiumCrowdSpecs: {
+    x: number;
+    y: number;
+    z: number;
+    rotY: number;
+    scale: number;
+    phase: number;
+  }[] = [];
 
   // Dynamic 3D podium rank plaques & backdrop board
   private podiumPlaques: {
@@ -531,51 +543,52 @@ export class MarathonStage {
 
   private buildStartGate(): void {
     const gate = new THREE.Group();
-    const pillarGeo = new THREE.BoxGeometry(0.9, 8.6, 0.9);
+    const pillarGeo = new THREE.BoxGeometry(0.9, 7.2, 0.9);
     const pillarMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.35, metalness: 0.7 });
-    const beamGeo = new THREE.BoxGeometry(TRACK_WIDTH_METERS + 3.2, 1.15, 1.0);
+    const beamGeo = new THREE.BoxGeometry(TRACK_WIDTH_METERS + 3.2, 1.35, 1.0);
     const beamMat = new THREE.MeshStandardMaterial({ color: '#0284c7', roughness: 0.3, metalness: 0.4 });
     this.sceneDisposables.geometries.push(pillarGeo, beamGeo);
     this.sceneDisposables.materials.push(pillarMat, beamMat);
 
     for (const side of [-1, 1]) {
       const p = new THREE.Mesh(pillarGeo, pillarMat);
-      p.position.set(side * (TRACK_WIDTH_METERS / 2 + 1.2), 4.3, 0.5);
+      p.position.set(side * (TRACK_WIDTH_METERS / 2 + 1.2), 3.6, 0.5);
       gate.add(p);
     }
     const beam = new THREE.Mesh(beamGeo, beamMat);
-    beam.position.set(0, 8.3, 0.5);
+    beam.position.set(0, 6.85, 0.5);
     gate.add(beam);
 
     // START banner canvas
     const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 128;
+    canvas.width = 1024;
+    canvas.height = 160;
     const ctx = canvas.getContext('2d')!;
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 512, 128);
+    ctx.fillRect(0, 0, 1024, 160);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(0, 0, 1024, 12);
     ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(0, 0, 512, 10);
-    ctx.fillRect(0, 118, 512, 10);
+    ctx.fillRect(0, 148, 1024, 12);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '900 56px "Chakra Petch", sans-serif';
+    ctx.font = '900 72px "Noto Sans KR", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('MARATHON START', 256, 66);
+    ctx.fillText('세비앙배 행운의 마라톤', 512, 82);
 
     const startTex = new THREE.CanvasTexture(canvas);
     startTex.colorSpace = THREE.SRGBColorSpace;
     this.sceneDisposables.textures.push(startTex);
 
-    const signGeo = new THREE.PlaneGeometry(14, 1.05);
+    const signGeo = new THREE.PlaneGeometry(17.5, 1.25);
     const signMat = new THREE.MeshStandardMaterial({ map: startTex, roughness: 0.4 });
     this.sceneDisposables.geometries.push(signGeo);
     this.sceneDisposables.materials.push(signMat);
 
     const signFront = new THREE.Mesh(signGeo, signMat);
-    signFront.position.set(0, 8.3, 1.02);
+    signFront.position.set(0, 6.85, 1.02);
     const signBack = new THREE.Mesh(signGeo, signMat);
-    signBack.position.set(0, 8.3, -0.02);
+    signBack.position.set(0, 6.85, -0.02);
     signBack.rotation.y = Math.PI;
     gate.add(signFront, signBack);
 
@@ -798,6 +811,110 @@ export class MarathonStage {
     });
 
     this.scene.add(podiumGroup);
+    this.buildPodiumCrowd();
+  }
+
+  private buildPodiumCrowd(): void {
+    const podiumZ = -TRACK_LENGTH_METERS - 24;
+    const spots: { x: number; y: number; z: number; rotY: number; scale: number; phase: number }[] = [];
+
+    const addSpot = (x: number, y: number, z: number, seed: number) => {
+      const rotY = Math.atan2(-x, podiumZ - z);
+      const scale = 0.9 + ((seed * 17) % 10) * 0.025;
+      spots.push({ x, y, z, rotY, scale, phase: seed * 0.41 });
+    };
+
+    let seed = 1;
+    // Left wing crowd (-15.5m .. -6.5m)
+    for (let xi = 0; xi < 7; xi++) {
+      for (let zi = 0; zi < 18; zi++) {
+        const jx = ((seed * 13) % 7) * 0.06 - 0.18;
+        const jz = ((seed * 19) % 7) * 0.07 - 0.21;
+        addSpot(-6.5 - xi * 1.12 + jx, 0, podiumZ + 10.5 - zi * 1.12 + jz, seed++);
+      }
+    }
+    // Right wing crowd (+6.5m .. +15.5m)
+    for (let xi = 0; xi < 7; xi++) {
+      for (let zi = 0; zi < 18; zi++) {
+        const jx = ((seed * 11) % 7) * 0.06 - 0.18;
+        const jz = ((seed * 23) % 7) * 0.07 - 0.21;
+        addSpot(6.5 + xi * 1.12 + jx, 0, podiumZ + 10.5 - zi * 1.12 + jz, seed++);
+      }
+    }
+    // Rear tiered risers behind & flanking the backdrop board so rear cheering crowd is clearly visible
+    for (let row = 0; row < 4; row++) {
+      const yLift = 0.7 + row * 0.65;
+      for (let col = -9; col <= 9; col++) {
+        const jx = ((seed * 7) % 5) * 0.08 - 0.16;
+        const jz = ((seed * 29) % 5) * 0.08 - 0.16;
+        addSpot(col * 1.18 + jx, yLift, podiumZ - 3.9 - row * 1.15 + jz, seed++);
+      }
+    }
+    // Front-left & front-right foreground crowd flanks leaving central camera corridor [-4.8, +4.8] clear
+    for (let row = 0; row < 5; row++) {
+      for (let col = 0; col < 5; col++) {
+        const jx = ((seed * 17) % 5) * 0.06 - 0.12;
+        const jz = ((seed * 31) % 5) * 0.06 - 0.12;
+        addSpot(-4.9 - col * 1.1 + jx, 0, podiumZ + 6.2 + row * 1.25 + jz, seed++);
+        addSpot(4.9 + col * 1.1 - jx, 0, podiumZ + 6.2 + row * 1.25 + jz, seed++);
+      }
+    }
+
+    const bodyGeo = new THREE.CylinderGeometry(0.21, 0.24, 0.94, 8);
+    const bodyMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.72 });
+    const headGeo = new THREE.SphereGeometry(0.165, 8, 8);
+    const headMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.6 });
+
+    this.sceneDisposables.geometries.push(bodyGeo, headGeo);
+    this.sceneDisposables.materials.push(bodyMat, headMat);
+
+    const count = spots.length;
+    const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, count);
+    const headInst = new THREE.InstancedMesh(headGeo, headMat, count);
+    bodyInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    headInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bodyInst.frustumCulled = false;
+    headInst.frustumCulled = false;
+
+    const shirtPalette = [
+      new THREE.Color('#ef4444'),
+      new THREE.Color('#2563eb'),
+      new THREE.Color('#facc15'),
+      new THREE.Color('#10b981'),
+      new THREE.Color('#f97316'),
+      new THREE.Color('#a855f7'),
+      new THREE.Color('#06b6d4'),
+      new THREE.Color('#f8fafc'),
+    ];
+    const skinPalette = [
+      new THREE.Color('#f6d2b8'),
+      new THREE.Color('#eac09e'),
+      new THREE.Color('#d9a47c'),
+      new THREE.Color('#c68b59'),
+    ];
+
+    for (let i = 0; i < count; i++) {
+      const sp = spots[i];
+      _dummyQuat.setFromAxisAngle(_dummyPos.set(0, 1, 0), sp.rotY);
+
+      _dummyPos.set(sp.x, sp.y + 0.47 * sp.scale, sp.z);
+      _dummyScale.set(sp.scale, sp.scale, sp.scale);
+      _dummyMatrix.compose(_dummyPos, _dummyQuat, _dummyScale);
+      bodyInst.setMatrixAt(i, _dummyMatrix);
+      bodyInst.setColorAt(i, shirtPalette[(i * 5) % shirtPalette.length]);
+
+      _dummyPos.set(sp.x, sp.y + 1.12 * sp.scale, sp.z);
+      _dummyMatrix.compose(_dummyPos, _dummyQuat, _dummyScale);
+      headInst.setMatrixAt(i, _dummyMatrix);
+      headInst.setColorAt(i, skinPalette[(i * 3) % skinPalette.length]);
+    }
+
+    bodyInst.computeBoundingSphere();
+    headInst.computeBoundingSphere();
+    this.podiumCrowdSpecs = spots;
+    this.podiumCrowdBodyMesh = bodyInst;
+    this.podiumCrowdHeadMesh = headInst;
+    this.scene.add(bodyInst, headInst);
   }
 
   private updatePodiumVisuals(runners: RunnerState[]): void {
@@ -882,6 +999,12 @@ export class MarathonStage {
     this.pushHudSnapshot(true);
   }
 
+  public enterCountdown(): void {
+    this.phase = 'countdown';
+    this.sim.started = false;
+    this.pushHudSnapshot(true);
+  }
+
   public startRace(): void {
     this.phase = 'playing';
     this.sim.started = true;
@@ -901,8 +1024,8 @@ export class MarathonStage {
     this.podiumUpdatedForFinish = true;
     this.updatePodiumVisuals(this.sim.runners);
     const isNarrow = (this.container.clientWidth || window.innerWidth) < 1024;
-    const offsetX = isNarrow ? 0 : 2.9;
-    this.camera.position.set(offsetX, 4.0, -TRACK_LENGTH_METERS - 8.6);
+    const offsetX = isNarrow ? 0 : 2.6;
+    this.camera.position.set(offsetX, 4.35, -TRACK_LENGTH_METERS - 6.2);
     _camCurrentLook.set(offsetX, 2.75, -TRACK_LENGTH_METERS - 24);
     this.camera.lookAt(_camCurrentLook);
     this.pushHudSnapshot(true);
@@ -1070,6 +1193,7 @@ export class MarathonStage {
       if (!rig) continue;
 
       if (isGameOver && r.rank <= 3) {
+        rig.root.visible = true;
         // Place Top 3 on the Victory Podium facing camera (+Z)
         const podiumSpecs: Record<number, { x: number; y: number }> = {
           1: { x: 0, y: 1.8 },
@@ -1079,8 +1203,9 @@ export class MarathonStage {
         const spot = podiumSpecs[r.rank];
         rig.root.position.set(spot.x, spot.y, -TRACK_LENGTH_METERS - 24);
         rig.root.rotation.y = Math.PI;
-        updateRunnerRig(rig, r, false, true, this.animTimeSec, false);
+        updateRunnerRig(rig, r, false, true, this.animTimeSec, true);
       } else {
+        rig.root.visible = !isGameOver;
         rig.root.rotation.y = 0;
         updateRunnerRig(rig, r, r.id === this.focusedRunnerId, false, this.animTimeSec, isGameOver);
 
@@ -1180,6 +1305,29 @@ export class MarathonStage {
       this.spectatorMesh.instanceMatrix.needsUpdate = true;
     }
 
+    if (this.podiumCrowdBodyMesh && this.podiumCrowdHeadMesh) {
+      const isPodium = this.phase === 'gameover';
+      const cheerSpeed = isPodium ? 10.2 : 2.6;
+      const cheerAmp = isPodium ? 0.44 : 0.05;
+      for (let i = 0; i < this.podiumCrowdSpecs.length; i++) {
+        const sp = this.podiumCrowdSpecs[i];
+        const hop = Math.abs(Math.sin(this.animTimeSec * cheerSpeed + sp.phase)) * cheerAmp;
+        const sway = isPodium ? Math.sin(this.animTimeSec * 5.2 + sp.phase) * 0.12 : 0;
+        _dummyQuat.setFromAxisAngle(_dummyPos.set(0, 1, 0), sp.rotY + sway);
+        _dummyScale.set(sp.scale, sp.scale, sp.scale);
+
+        _dummyPos.set(sp.x, sp.y + 0.47 * sp.scale + hop, sp.z);
+        _dummyMatrix.compose(_dummyPos, _dummyQuat, _dummyScale);
+        this.podiumCrowdBodyMesh.setMatrixAt(i, _dummyMatrix);
+
+        _dummyPos.set(sp.x, sp.y + 1.12 * sp.scale + hop, sp.z);
+        _dummyMatrix.compose(_dummyPos, _dummyQuat, _dummyScale);
+        this.podiumCrowdHeadMesh.setMatrixAt(i, _dummyMatrix);
+      }
+      this.podiumCrowdBodyMesh.instanceMatrix.needsUpdate = true;
+      this.podiumCrowdHeadMesh.instanceMatrix.needsUpdate = true;
+    }
+
     this.updateParticles(rawDt);
     this.updateCameraAndSun(rawDt);
 
@@ -1209,13 +1357,25 @@ export class MarathonStage {
       return;
     }
 
+    if (this.phase === 'countdown') {
+      // Lock into broadcast starting gate angle directly behind the crouched runners
+      _camTargetPos.set(4.8, 6.4, 11.2);
+      _camTargetLook.set(0, 1.25, -3.5);
+      this.camera.position.lerp(_camTargetPos, dampAlpha);
+      _camCurrentLook.lerp(_camTargetLook, dampAlpha);
+      this.camera.lookAt(_camCurrentLook);
+      this.sunLight.position.set(28, 42, 22);
+      this.sunLight.target.position.set(0, 0, 0);
+      return;
+    }
+
     if (this.phase === 'gameover') {
       // Sweep to 3D Victory Podium framed cleanly in left/center-left viewport beside Results table
       const sway = Math.sin(this.animTimeSec * 0.45) * 0.9;
       const isNarrow = (this.container.clientWidth || window.innerWidth) < 1024;
-      const offsetX = isNarrow ? 0 : 2.9;
-      _camTargetPos.set(offsetX + sway, 4.0, -TRACK_LENGTH_METERS - 8.6);
-      _camTargetLook.set(offsetX, 2.75, -TRACK_LENGTH_METERS - 24);
+      const offsetX = isNarrow ? 0 : 2.6;
+      _camTargetPos.set(offsetX + sway, 4.45, -TRACK_LENGTH_METERS - 4.0);
+      _camTargetLook.set(offsetX, 3.15, -TRACK_LENGTH_METERS - 24);
       this.camera.position.lerp(_camTargetPos, 1 - Math.exp(-3.0 * dt));
       _camCurrentLook.lerp(_camTargetLook, 1 - Math.exp(-3.4 * dt));
       this.camera.lookAt(_camCurrentLook);

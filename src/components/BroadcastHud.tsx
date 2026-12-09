@@ -49,10 +49,19 @@ export function BroadcastHud({
 }: BroadcastHudProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [showLeaderboardMobile, setShowLeaderboardMobile] = useState(false);
+  const [showRosterMobile, setShowRosterMobile] = useState(false);
 
   const activeFocusId = hoveredRunnerId ?? pinnedRunnerId;
   const totalRunners = hud.allRunners.length;
   const progressPct = Math.min(100, Math.max(0, (hud.leaderDistance / TRACK_LENGTH_METERS) * 100));
+
+  const top3Runners = useMemo(() => hud.top10.slice(0, 3), [hud.top10]);
+
+  const remainingAlphabetical = useMemo(() => {
+    return hud.allRunners
+      .filter((r) => r.rank > 3)
+      .sort((a, b) => a.name.localeCompare(b.name, 'ko-KR'));
+  }, [hud.allRunners]);
 
   const searchMatches = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -80,7 +89,7 @@ export function BroadcastHud({
 
       {/* TOP ROW: Leaderboard (left), Commentary + Clock (center), Controls (right) */}
       <div className="relative z-20 flex flex-wrap md:flex-nowrap items-start justify-between gap-2 md:gap-3">
-        {/* Top-Left: Live Top 10 Leaderboard */}
+        {/* Top-Left: Live Top 3 Leaderboard */}
         <div className="pointer-events-auto shrink-0 order-1">
           <div className="md:hidden mb-1.5">
             <button
@@ -88,7 +97,7 @@ export function BroadcastHud({
               onClick={() => setShowLeaderboardMobile((v) => !v)}
               className="broadcast-panel rounded-lg px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
             >
-              {showLeaderboardMobile ? '순위표 접기' : `TOP 10 순위표 (${hud.finishedCount}/${totalRunners})`}
+              {showLeaderboardMobile ? '순위표 접기' : `TOP 3 순위표 (${hud.finishedCount}/${totalRunners})`}
             </button>
           </div>
 
@@ -100,7 +109,7 @@ export function BroadcastHud({
           >
             <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-slate-900/80">
               <span className="font-display text-xs font-bold tracking-wider text-amber-400">
-                LIVE TOP 10
+                LIVE TOP 3
               </span>
               <span className="text-[11px] text-slate-300 tabular-nums">
                 완주 {hud.finishedCount}/{totalRunners}
@@ -108,7 +117,7 @@ export function BroadcastHud({
             </div>
 
             <div className="divide-y divide-white/5">
-              {hud.top10.map((r) => {
+              {top3Runners.map((r) => {
                 const palette = UNIFORM_PALETTES[r.paletteIndex % UNIFORM_PALETTES.length];
                 const isSelected = activeFocusId === r.id;
                 const rankBadgeClass =
@@ -116,9 +125,7 @@ export function BroadcastHud({
                     ? 'bg-amber-400 text-slate-950'
                     : r.rank === 2
                       ? 'bg-slate-200 text-slate-950'
-                      : r.rank === 3
-                        ? 'bg-orange-400 text-slate-950'
-                        : 'bg-slate-800 text-slate-200';
+                      : 'bg-orange-400 text-slate-950';
 
                 return (
                   <button
@@ -127,7 +134,7 @@ export function BroadcastHud({
                     onMouseEnter={() => onHoverRunner(r.id)}
                     onMouseLeave={() => onHoverRunner(null)}
                     onClick={() => onPinRunner(pinnedRunnerId === r.id ? null : r.id)}
-                    className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+                    className={`w-full flex items-center gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer ${
                       isSelected ? 'bg-sky-500/25' : 'hover:bg-white/10'
                     }`}
                   >
@@ -324,6 +331,78 @@ export function BroadcastHud({
                   {mult === 1 ? '1배속' : `${mult}배속`}
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* Top-Right: Remaining Runners (4th+) Sorted Alphabetically (가나다순) with Hover Camera Follow */}
+          {remainingAlphabetical.length > 0 && (
+            <div className="flex flex-col items-end">
+              <div className="md:hidden mb-1">
+                <button
+                  type="button"
+                  onClick={() => setShowRosterMobile((v) => !v)}
+                  className="broadcast-panel rounded-lg px-3 py-1.5 text-xs font-bold text-white cursor-pointer"
+                >
+                  {showRosterMobile ? '명단 접기' : `전체 명단 (${remainingAlphabetical.length}명)`}
+                </button>
+              </div>
+
+              <div
+                className={`${
+                  showRosterMobile ? 'flex' : 'hidden md:flex'
+                } flex-col broadcast-panel rounded-xl w-60 lg:w-64 overflow-hidden max-h-[38vh]`}
+                data-testid="roster-live-list"
+              >
+                <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-slate-900/80 shrink-0">
+                  <span className="font-display text-xs font-bold tracking-wider text-sky-300">
+                    주자 목록 (가나다순)
+                  </span>
+                  <span className="text-[11px] text-slate-300 tabular-nums">
+                    4위~{totalRunners}위 ({remainingAlphabetical.length}명)
+                  </span>
+                </div>
+
+                <div className="flex-1 overflow-y-auto custom-scrollbar divide-y divide-white/5">
+                  {remainingAlphabetical.map((r) => {
+                    const palette = UNIFORM_PALETTES[r.paletteIndex % UNIFORM_PALETTES.length];
+                    const isSelected = activeFocusId === r.id;
+
+                    return (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onMouseEnter={() => onHoverRunner(r.id)}
+                        onMouseLeave={() => onHoverRunner(null)}
+                        onClick={() => onPinRunner(pinnedRunnerId === r.id ? null : r.id)}
+                        className={`w-full flex items-center gap-2 px-2.5 py-1.5 text-left transition-colors cursor-pointer ${
+                          isSelected ? 'bg-sky-500/25' : 'hover:bg-white/10'
+                        }`}
+                      >
+                        <span className="w-8 rounded text-[11px] font-display font-bold text-slate-300 bg-slate-800/90 py-0.5 text-center shrink-0 tabular-nums">
+                          {r.rank}위
+                        </span>
+
+                        <span
+                          className="w-2 h-3.5 rounded-xs shrink-0 border border-white/25"
+                          style={{ backgroundColor: palette.jersey }}
+                        />
+
+                        <span className="text-xs font-bold text-slate-100 truncate flex-1">
+                          {r.name}
+                        </span>
+
+                        {r.state === 'boost' && (
+                          <span className="text-[10px] font-bold text-amber-300 shrink-0">질주</span>
+                        )}
+
+                        <span className="text-[11px] font-display text-slate-400 tabular-nums shrink-0 w-11 text-right">
+                          {r.finishTime !== null ? '완주' : `${Math.min(TRACK_LENGTH_METERS, Math.floor(r.distance))}m`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           )}
         </div>

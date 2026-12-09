@@ -3,7 +3,7 @@ export const FINAL_SPURT_START_METERS = TRACK_LENGTH_METERS * 0.8; // 720m (last
 export const TRACK_WIDTH_METERS = 20;
 export const LANE_COUNT = 10;
 
-// Exact 49 provided names + 1 50th runner so default roster is 50 runners
+// Exact 49 provided runner names
 export const DEFAULT_RUNNER_NAMES: string[] = [
   '류인식',
   '김진향',
@@ -54,7 +54,6 @@ export const DEFAULT_RUNNER_NAMES: string[] = [
   '예 나잉',
   '윈 나잉',
   '루디',
-  '김도현',
 ];
 
 export interface UniformPalette {

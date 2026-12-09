@@ -16,10 +16,16 @@ function createSeededRng(seed = 42): () => number {
   };
 }
 
-test('default roster contains 50 runners and includes provided athletes', () => {
-  assert.equal(DEFAULT_RUNNER_NAMES.length, 50);
+test('default roster contains 49 runners, excludes 김도현, and assigns blue hair to 류인식', () => {
+  assert.equal(DEFAULT_RUNNER_NAMES.length, 49);
   assert.equal(DEFAULT_RUNNER_NAMES[0], '류인식');
   assert.equal(DEFAULT_RUNNER_NAMES[48], '루디');
+  assert.equal(DEFAULT_RUNNER_NAMES.includes('김도현'), false);
+
+  const sim = createRaceState(DEFAULT_RUNNER_NAMES, createSeededRng(99));
+  const ryu = sim.runners.find((r) => r.name === '류인식');
+  assert.ok(ryu);
+  assert.equal(ryu!.hairColor, '#2563eb');
 });
 
 test('parseRosterText supports newline and comma-separated names', () => {
@@ -27,7 +33,7 @@ test('parseRosterText supports newline and comma-separated names', () => {
   assert.deepEqual(parsed, ['김철수', '이영희', '박민수', '최지우']);
 });
 
-test('50-runner race completes around ~70s total with strictly unique 0.001s finish times', () => {
+test('49-runner race completes around ~70s total with strictly unique 0.001s finish times', () => {
   const rng = createSeededRng(12345);
   const sim = createRaceState(DEFAULT_RUNNER_NAMES, rng, TRACK_LENGTH_METERS);
   sim.started = true;
@@ -53,8 +59,8 @@ test('50-runner race completes around ~70s total with strictly unique 0.001s fin
     steps++;
   }
 
-  assert.equal(sim.allFinished, true, 'All 50 runners should finish the race');
-  assert.equal(sim.finishedCount, 50);
+  assert.equal(sim.allFinished, true, 'All 49 runners should finish the race');
+  assert.equal(sim.finishedCount, 49);
   assert.equal(sawLeadChange, true, 'Should experience lead changes during the race');
   assert.equal(sawFinalSpurt, true, 'Should trigger final spurt at 80% track mark');
 
@@ -65,7 +71,7 @@ test('50-runner race completes around ~70s total with strictly unique 0.001s fin
     `Expected total race completion near ~70s, got ${allFinishTime}s (first at ${firstFinishTime}s)`,
   );
 
-  // Verify strictly zero ties across all 50 runners!
+  // Verify strictly zero ties across all 49 runners!
   const sorted = [...sim.runners].sort((a, b) => a.rank - b.rank);
   const seenTimes = new Set<number>();
   for (let i = 0; i < sorted.length; i++) {
